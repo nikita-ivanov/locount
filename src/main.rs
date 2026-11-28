@@ -29,11 +29,12 @@ fn main() {
     let chunks: Vec<Vec<(PathBuf, OsString)>> =
         paths.chunks(chunk_size).map(|c| c.to_vec()).collect();
 
-    let mut threads = Vec::new();
+    let mut threads = Vec::with_capacity(chunks.len());
     for chunk in chunks {
         let handle = thread::spawn(move || {
             let langs = languages();
-            let mut counts: Vec<(Counts, OsString)> = Vec::new();
+            let mut counts: Vec<(Counts, OsString)> = Vec::with_capacity(chunk.len());
+            let mut counts_by_extension: HashMap<OsString, ExtensionAggregate> = HashMap::new();
 
             for (path, extension) in chunk {
                 let contents = match fs::read_to_string(&path) {
@@ -53,26 +54,39 @@ fn main() {
                     continue;
                 };
 
-                let c = count_lines(&contents, lang);
-                counts.push((c, extension));
+                let count = count_lines(&contents, lang);
+                counts.push((count, extension));
             }
-            counts
+
+            for (count, extension) in counts {
+                counts_by_extension
+                    .entry(extension)
+                    .and_modify(|c| {
+                        *c = c.add_count(&count);
+                    })
+                    .or_insert(ExtensionAggregate::from_count(count));
+            }
+
+            counts_by_extension
         });
 
         threads.push(handle);
     }
 
     let mut counts_by_extension: HashMap<OsString, ExtensionAggregate> = HashMap::new();
-
     for thread in threads {
         let result = thread.join().unwrap();
-        for (count, extension) in result {
+
+        for (extension, count_aggregate) in result {
             counts_by_extension
                 .entry(extension)
                 .and_modify(|c| {
-                    *c = c.add_count(&count);
+                    *c = ExtensionAggregate {
+                        count: c.count.add(&count_aggregate.count),
+                        num_files: c.num_files + count_aggregate.num_files,
+                    }
                 })
-                .or_insert(ExtensionAggregate::from_count(count));
+                .or_insert(count_aggregate);
         }
     }
 
