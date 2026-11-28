@@ -33,7 +33,6 @@ fn main() {
     for chunk in chunks {
         let handle = thread::spawn(move || {
             let langs = languages();
-            let mut counts: Vec<(Counts, OsString)> = Vec::with_capacity(chunk.len());
             let mut counts_by_extension: HashMap<OsString, ExtensionAggregate> = HashMap::new();
 
             for (path, extension) in chunk {
@@ -55,10 +54,8 @@ fn main() {
                 };
 
                 let count = count_lines(&contents, lang);
-                counts.push((count, extension));
-            }
+                // counts.push((count, extension));
 
-            for (count, extension) in counts {
                 counts_by_extension
                     .entry(extension)
                     .and_modify(|c| {
