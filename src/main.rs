@@ -40,53 +40,27 @@ fn main() {
         threads.push(handle);
     }
 
-    let mut counts_by_extension: HashMap<OsString, ExtensionAggregate> = HashMap::new();
+    let mut counts_by_extension: HashMap<OsString, (Counts, usize)> = HashMap::new();
     for thread in threads {
         let result = thread.join().unwrap();
 
-        for (extension, count_aggregate) in result {
+        for (extension, count_tuple) in result {
             counts_by_extension
                 .entry(extension)
-                .and_modify(|c| {
-                    *c = ExtensionAggregate {
-                        count: c.count.add(&count_aggregate.count),
-                        num_files: c.num_files + count_aggregate.num_files,
-                    }
-                })
-                .or_insert(count_aggregate);
+                .and_modify(|c| *c = (c.0.add(&count_tuple.0), c.1 + count_tuple.1))
+                .or_insert(count_tuple);
         }
     }
 
     let mut counts_vec = counts_by_extension.iter().collect::<Vec<_>>();
 
     // sort by total line counts
-    counts_vec.sort_by_key(|k| k.1.count.total());
+    counts_vec.sort_by_key(|k| k.1.0.total());
 
     print_results(&counts_vec);
 }
 
-#[derive(Debug)]
-struct ExtensionAggregate {
-    count: Counts,
-    num_files: usize,
-}
-
-impl ExtensionAggregate {
-    fn from_count(count: Counts) -> ExtensionAggregate {
-        ExtensionAggregate {
-            count,
-            num_files: 1,
-        }
-    }
-    fn add_count(&mut self, count: &Counts) -> ExtensionAggregate {
-        ExtensionAggregate {
-            count: self.count.add(count),
-            num_files: self.num_files + 1,
-        }
-    }
-}
-
-fn print_results(results: &Vec<(&OsString, &ExtensionAggregate)>) {
+fn print_results(results: &[(&OsString, &(Counts, usize))]) {
     println!(
         "{:<10} | {:<10} | {:<10} | {:<10} | {:<10} | {:<10} | {:<10} | {:<10} | {:<10}",
         "", "Files", "Total", "Code", "Comments", "Empty", "Code %", "Comments %", "Empty %"
@@ -94,8 +68,8 @@ fn print_results(results: &Vec<(&OsString, &ExtensionAggregate)>) {
 
     println!("{}", "-".repeat(111));
 
-    for (extension, aggregate) in results {
-        let count = &aggregate.count;
+    for (extension, count_tuple) in results {
+        let count = &count_tuple.0;
         let total = count.total();
         let percent_code = (count.code as f64) / (total as f64) * 100.0;
         let percent_comments = (count.comments as f64) / (total as f64) * 100.0;
@@ -104,7 +78,7 @@ fn print_results(results: &Vec<(&OsString, &ExtensionAggregate)>) {
         println!(
             "{:<10} | {:<10} | {:<10} | {:<10} | {:<10} | {:<10} | {:<10.1} | {:<10.1} | {:<10.1}",
             extension.to_str().unwrap(),
-            aggregate.num_files,
+            count_tuple.1,
             count.total(),
             count.code,
             count.comments,
@@ -120,8 +94,8 @@ fn count_in_files(
     files: &[(PathBuf, OsString)],
     langs: HashMap<&str, Language>,
     count_lines: fn(&str, &Language) -> Counts,
-) -> HashMap<OsString, ExtensionAggregate> {
-    let mut counts_by_extension: HashMap<OsString, ExtensionAggregate> = HashMap::new();
+) -> HashMap<OsString, (Counts, usize)> {
+    let mut counts_by_extension: HashMap<OsString, (Counts, usize)> = HashMap::new();
 
     for (path, extension) in files {
         let contents = match fs::read_to_string(path) {
@@ -146,10 +120,8 @@ fn count_in_files(
         counts_by_extension
             // TODO: why do I need into() here?
             .entry(extension.into())
-            .and_modify(|c| {
-                *c = c.add_count(&count);
-            })
-            .or_insert(ExtensionAggregate::from_count(count));
+            .and_modify(|c| *c = (c.0.add(&count), c.1 + 1))
+            .or_insert((count, 1));
     }
 
     counts_by_extension
