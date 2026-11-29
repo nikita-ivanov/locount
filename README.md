@@ -30,7 +30,7 @@ comment under `fast` mode vs. as code under `exact` mode. Exact mode is roughly 
 ## Benchmarking
 Running `locount` vs `tokei` against Servo codebase:
 ```text
-time target/release/locount ~/code/rust/servo --extension rs
+time locount ~/code/rust/servo --extension rs
 Files: 1750
            | Files      | Total      | Code       | Comments   | Empty      | Code %     | Comments % | Empty %
 ---------------------------------------------------------------------------------------------------------------
