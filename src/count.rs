@@ -2,6 +2,12 @@ use std::ops::Add;
 
 use crate::Language;
 
+enum LineType {
+    Code,
+    Comment,
+    Empty,
+}
+
 #[derive(Debug)]
 pub struct Counts {
     pub code: usize,
@@ -64,11 +70,11 @@ fn scan_line_exact(
     line: &str,
     comment_strings: &[&str],
     block_comment: Option<(&str, &str)>,
-) -> (State, Counts) {
+) -> (State, LineType) {
     let line = line.trim();
 
     if line.is_empty() {
-        return (State::Code, Counts::new(0, 0, 1));
+        return (State::Code, LineType::Empty);
     }
 
     let mut saw_code = false;
@@ -119,9 +125,9 @@ fn scan_line_exact(
     }
 
     if saw_code {
-        (state, Counts::new(1, 0, 0))
+        (state, LineType::Code)
     } else {
-        (state, Counts::new(0, 1, 0))
+        (state, LineType::Comment)
     }
 }
 
@@ -130,27 +136,27 @@ fn scan_line_fast(
     line: &str,
     comment_strings: &[&str],
     block_comment: Option<(&str, &str)>,
-) -> (State, Counts) {
+) -> (State, LineType) {
     let line_trimmed = line.trim();
 
     if line_trimmed.is_empty() || line_trimmed == "\n" || line_trimmed == "\r\n" {
-        return (State::Code, Counts::new(0, 0, 1));
+        return (State::Code, LineType::Empty);
     }
 
     match state {
         State::Code => {
             if is_comment(line_trimmed, comment_strings) {
-                return (State::Code, Counts::new(0, 1, 0));
+                return (State::Code, LineType::Comment);
             }
 
             if let Some(block) = block_comment {
                 if line_trimmed.starts_with(block.0) {
                     // we might exit block comment same line, in this case we are back to State::Code
                     if line_trimmed.contains(block.1) {
-                        return (State::Code, Counts::new(0, 1, 0));
+                        return (State::Code, LineType::Comment);
                     }
 
-                    return (State::CommentBlock, Counts::new(0, 1, 0));
+                    return (State::CommentBlock, LineType::Comment);
                 }
 
                 // this is when the line is code but then has opening block comment;
@@ -158,14 +164,14 @@ fn scan_line_fast(
                 if line_trimmed.contains(block.0) {
                     // we might exit block comment same line, in case we are back to State::Code
                     if line_trimmed.contains(block.1) {
-                        return (State::Code, Counts::new(0, 1, 0));
+                        return (State::Code, LineType::Comment);
                     }
-                    return (State::CommentBlock, Counts::new(1, 0, 0));
+                    return (State::CommentBlock, LineType::Code);
                 }
 
-                (State::Code, Counts::new(1, 0, 0))
+                (State::Code, LineType::Code)
             } else {
-                (State::Code, Counts::new(1, 0, 0))
+                (State::Code, LineType::Code)
             }
         }
         State::CommentBlock => {
@@ -173,9 +179,9 @@ fn scan_line_fast(
                 block_comment.expect("We must have block_comment if we are in comment block");
 
             if line_trimmed.contains(block.1) {
-                (State::Code, Counts::new(0, 1, 0))
+                (State::Code, LineType::Comment)
             } else {
-                (State::CommentBlock, Counts::new(0, 1, 0))
+                (State::CommentBlock, LineType::Comment)
             }
         }
     }
@@ -183,28 +189,44 @@ fn scan_line_fast(
 
 pub fn count_lines_fast(contents: &str, lang: &Language) -> Counts {
     let mut state = State::Code;
-    let mut counts = Counts::empty();
+
+    let mut code: usize = 0;
+    let mut comments: usize = 0;
+    let mut empty: usize = 0;
 
     for line in str::lines(contents) {
-        let (s, c) = scan_line_fast(&state, line, lang.comments, lang.block_comments);
+        let (s, line_type) = scan_line_fast(&state, line, lang.comments, lang.block_comments);
         state = s;
-        counts = counts + c;
+
+        match line_type {
+            LineType::Code => code += 1,
+            LineType::Comment => comments += 1,
+            LineType::Empty => empty += 1,
+        }
     }
 
-    counts
+    Counts::new(code, comments, empty)
 }
 
 pub fn count_lines_exact(contents: &str, lang: &Language) -> Counts {
     let mut state = State::Code;
-    let mut counts = Counts::empty();
+
+    let mut code: usize = 0;
+    let mut comments: usize = 0;
+    let mut empty: usize = 0;
 
     for line in str::lines(contents) {
-        let (s, c) = scan_line_exact(&state, line, lang.comments, lang.block_comments);
+        let (s, line_type) = scan_line_exact(&state, line, lang.comments, lang.block_comments);
         state = s;
-        counts = counts + c;
+
+        match line_type {
+            LineType::Code => code += 1,
+            LineType::Comment => comments += 1,
+            LineType::Empty => empty += 1,
+        }
     }
 
-    counts
+    Counts::new(code, comments, empty)
 }
 
 #[cfg(test)]

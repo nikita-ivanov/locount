@@ -132,7 +132,6 @@ fn count_in_files(
             }
         };
 
-        // TODO: is it ok perfomance wise and idiomatic?
         let Some(extension_str) = extension.to_str() else {
             continue;
         };
