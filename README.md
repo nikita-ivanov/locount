@@ -18,7 +18,7 @@ cargo build -r
 
 ## Example usage
 ```bash
-target/release/locount [--mode | -m] [--extension] [--exclude] [path/to/file]
+locount [--mode | -m] [--extension] [--exclude] [path/to/file]
 ```
 
 `mode` is either `fast` (default) or `exact`. Fast mode may avoids per-character scans but may treat
