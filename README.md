@@ -3,12 +3,20 @@ locount
 
 Fast zero dependency lines of code counter.
 
-## Example usage
-First build
+## Installation
+Prebuild binary is only available for macos aarch64 and can be installed via
+```bash
+curl -fsSL -o /tmp/locount https://github.com/nikita-ivanov/locount/releases/latest/download/locount
+chmod +x /tmp/locount
+mv /tmp/locount ~/.local/bin/locount
+```
+
+For all other platforms, users can build from source (requires `rustc` compiler)
 ```bash
 cargo build -r
 ```
-then run
+
+## Example usage
 ```bash
 target/release/locount [--mode | -m] [--extension] [--exclude] [path/to/file]
 ```
@@ -43,7 +51,5 @@ time tokei ~/code/rust/servo --compact --num-format commas --rsort lines --types
 
 TODOs
 - docstring counting
-- proper arg parsing funcionality with help pages (without using `clap` or similar)
 - better automatic directoy exclusion (e.g. `target` for Rust or `node_modules` for js)
 - install shell scripts
-- add file counts
