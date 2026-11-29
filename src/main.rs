@@ -30,41 +30,11 @@ fn main() {
         paths.chunks(chunk_size).map(|c| c.to_vec()).collect();
 
     let mut threads = Vec::with_capacity(chunks.len());
+
     for chunk in chunks {
         let handle = thread::spawn(move || {
             let langs = languages();
-            let mut counts_by_extension: HashMap<OsString, ExtensionAggregate> = HashMap::new();
-
-            for (path, extension) in chunk {
-                let contents = match fs::read_to_string(&path) {
-                    Ok(res) => res,
-                    Err(_) => {
-                        // eprintln!("Error reading file {path:?}: {e:?}");
-                        continue;
-                    }
-                };
-
-                // TODO: is it ok perfomance wise and idiomatic?
-                let Some(extension_str) = extension.to_str() else {
-                    continue;
-                };
-
-                let Some(lang) = langs.get(&extension_str) else {
-                    continue;
-                };
-
-                let count = count_lines(&contents, lang);
-                // counts.push((count, extension));
-
-                counts_by_extension
-                    .entry(extension)
-                    .and_modify(|c| {
-                        *c = c.add_count(&count);
-                    })
-                    .or_insert(ExtensionAggregate::from_count(count));
-            }
-
-            counts_by_extension
+            count_in_files(&chunk, langs, count_lines)
         });
 
         threads.push(handle);
@@ -144,4 +114,44 @@ fn print_results(results: &Vec<(&OsString, &ExtensionAggregate)>) {
             percent_empty
         );
     }
+}
+
+fn count_in_files(
+    files: &[(PathBuf, OsString)],
+    langs: HashMap<&str, Language>,
+    count_lines: fn(&str, &Language) -> Counts,
+) -> HashMap<OsString, ExtensionAggregate> {
+    let mut counts_by_extension: HashMap<OsString, ExtensionAggregate> = HashMap::new();
+
+    for (path, extension) in files {
+        let contents = match fs::read_to_string(path) {
+            Ok(res) => res,
+            Err(_) => {
+                // eprintln!("Error reading file {path:?}: {e:?}");
+                continue;
+            }
+        };
+
+        // TODO: is it ok perfomance wise and idiomatic?
+        let Some(extension_str) = extension.to_str() else {
+            continue;
+        };
+
+        let Some(lang) = langs.get(&extension_str) else {
+            continue;
+        };
+
+        let count = count_lines(&contents, lang);
+        // counts.push((count, extension));
+
+        counts_by_extension
+            // TODO: why do I need into() here?
+            .entry(extension.into())
+            .and_modify(|c| {
+                *c = c.add_count(&count);
+            })
+            .or_insert(ExtensionAggregate::from_count(count));
+    }
+
+    counts_by_extension
 }
