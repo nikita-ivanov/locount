@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{error::Error, path::PathBuf};
 
 const HELP_STRING: &str = "Usage: locount [--mode | -m] [--extension] [--exclude] [path] ";
 const EXCLUDE_DIRS: &[&str] = &["target", "node_modules"];
@@ -25,7 +25,12 @@ enum State {
     ExpectingExcludeDirs,
 }
 
-pub fn parse_args(args: impl Iterator<Item = String>) -> Args {
+#[derive(Debug, PartialEq)]
+pub enum ArgsError {
+    InvalidArgument,
+}
+
+pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, ArgsError> {
     let mut state = State::Start;
 
     let mut path: Option<PathBuf> = None;
@@ -53,7 +58,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Args {
                     if arg.starts_with("-") {
                         eprintln!("Invalid positional argument: {arg}");
                         eprintln!("{}", HELP_STRING);
-                        std::process::exit(1);
+                        return Err(ArgsError::InvalidArgument);
                     }
 
                     path = Some(PathBuf::from(&arg));
@@ -69,7 +74,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Args {
                     }
                     _ => {
                         eprintln!("Unknown --mode argument: {arg}. Supported values: fast, exact.");
-                        std::process::exit(1);
+                        return Err(ArgsError::InvalidArgument);
                     }
                 }
                 state = State::Start;
@@ -94,38 +99,48 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Args {
     if state != State::Start {
         eprintln!("Missing value for last flag.");
         eprintln!("{}", HELP_STRING);
-        std::process::exit(1);
+        return Err(ArgsError::InvalidArgument);
     }
 
     let mut exclude_dirs = exclude_dirs.unwrap_or_default();
     exclude_dirs.extend(EXCLUDE_DIRS.iter().map(|s| s.to_string()));
 
-    Args {
+    Ok(Args {
         path: path.unwrap_or_else(|| std::env::current_dir().unwrap()),
         count_mode: mode.unwrap_or(CountMode::Fast),
         extension,
         exclude_dirs,
-    }
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::args::{CountMode, EXCLUDE_DIRS, parse_args};
+    use crate::args::{ArgsError, CountMode, EXCLUDE_DIRS, parse_args};
 
     #[test]
     fn test_parser() {
-        let cli_args = ["--extension", "rs", "--mode", "fast"];
-        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string()));
+        let cli_args = ["--extension", "rs", "--mode", "exact"];
+        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string())).unwrap();
 
         assert_eq!(parsed_args.extension, Some("rs".to_string()));
-        assert_eq!(parsed_args.count_mode, CountMode::Fast);
+        assert_eq!(parsed_args.count_mode, CountMode::Exact);
         assert_eq!(parsed_args.exclude_dirs, EXCLUDE_DIRS);
     }
 
     #[test]
-    // #[should_panic]
     fn test_parser_panics_on_invalid_input() {
         let cli_args = ["--extension", "rs", "--mode", "invalid"];
-        let _ = parse_args(cli_args.iter().map(|s| s.to_string()));
+        let result = parse_args(cli_args.iter().map(|s| s.to_string()));
+        assert_eq!(result.err().unwrap(), ArgsError::InvalidArgument);
+    }
+
+    #[test]
+    fn test_no_args_resolves_to_defaults() {
+        let cli_args: &[String] = &[];
+        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string())).unwrap();
+
+        assert_eq!(parsed_args.count_mode, CountMode::Fast);
+        assert_eq!(parsed_args.exclude_dirs, EXCLUDE_DIRS);
+        assert_eq!(parsed_args.extension, None);
     }
 }

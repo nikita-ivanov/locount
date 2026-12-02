@@ -9,7 +9,10 @@ use std::fs;
 use std::{path::PathBuf, thread};
 
 fn main() {
-    let args = parse_args(std::env::args().skip(1));
+    let Ok(args) = parse_args(std::env::args().skip(1)) else {
+        eprintln!("Failed to parse CLI arguments");
+        std::process::exit(1);
+    };
 
     let count_lines: fn(&str, &Language) -> Counts = match args.count_mode {
         CountMode::Fast => count_lines_fast,
