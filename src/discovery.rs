@@ -4,8 +4,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::language::languages;
-
 fn path_to_file_name(path: &Path) -> Option<&str> {
     let file_name = path.file_name()?;
     let file_name_str = file_name.to_str()?;
@@ -14,7 +12,7 @@ fn path_to_file_name(path: &Path) -> Option<&str> {
 
 pub fn list_files(
     path: &Path,
-    extension: Option<&str>,
+    extensions: &[OsString],
     exclude_dirs: &[String],
 ) -> Vec<(PathBuf, OsString)> {
     if path.is_file() {
@@ -25,10 +23,7 @@ pub fn list_files(
         return vec![(path.to_path_buf(), ext.to_owned())];
     }
 
-    let langs = languages();
-
     let mut directories = Vec::from([path.to_path_buf()]);
-
     let mut files: Vec<(PathBuf, OsString)> = Vec::new();
 
     while !&directories.is_empty() {
@@ -69,17 +64,8 @@ pub fn list_files(
                     continue;
                 };
 
-                match extension {
-                    Some(e) => {
-                        if e == ext {
-                            files.push((path.clone(), ext.to_owned()));
-                        }
-                    }
-                    None => {
-                        if langs.iter().any(|l| l.0 == &ext) {
-                            files.push((path.clone(), ext.to_owned()))
-                        }
-                    }
+                if extensions.contains(&ext.to_os_string()) {
+                    files.push((path.clone(), ext.to_owned()));
                 }
             } else if file_type.is_dir() {
                 let Some(dir_name) = path_to_file_name(&path) else {

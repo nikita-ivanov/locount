@@ -1,4 +1,6 @@
-use std::{error::Error, path::PathBuf};
+use std::{ffi::OsString, path::PathBuf};
+
+use crate::language::languages;
 
 const HELP_STRING: &str = "Usage: locount [--mode | -m] [--extension] [--exclude] [path] ";
 const EXCLUDE_DIRS: &[&str] = &["target", "node_modules"];
@@ -13,7 +15,7 @@ pub enum CountMode {
 pub struct Args {
     pub path: PathBuf,
     pub count_mode: CountMode,
-    pub extension: Option<String>,
+    pub extensions: Vec<OsString>,
     pub exclude_dirs: Vec<String>,
 }
 
@@ -35,8 +37,8 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, ArgsError>
 
     let mut path: Option<PathBuf> = None;
     let mut mode: Option<CountMode> = None;
-    let mut extension: Option<String> = None;
-    let mut exclude_dirs: Option<Vec<String>> = None;
+    let mut extensions: Vec<String> = Vec::new();
+    let mut exclude_dirs: Vec<String> = Vec::new();
 
     for arg in args {
         match state {
@@ -83,7 +85,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, ArgsError>
                 if arg.starts_with("-") {
                     eprintln!("Invalid value parameter value {arg}");
                 }
-                extension = Some(arg.to_string());
+                extensions = arg.split(",").map(|s| s.to_string()).collect();
                 state = State::Start;
             }
             State::ExpectingExcludeDirs => {
@@ -91,38 +93,47 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, ArgsError>
                     eprintln!("Invalid value parameter value {arg}");
                 }
 
-                exclude_dirs = Some(arg.split(",").map(|s| s.to_string()).collect());
+                exclude_dirs = arg.split(",").map(|s| s.to_string()).collect();
                 state = State::Start;
             }
         }
     }
+
     if state != State::Start {
         eprintln!("Missing value for last flag.");
         eprintln!("{}", HELP_STRING);
         return Err(ArgsError::InvalidArgument);
     }
 
-    let mut exclude_dirs = exclude_dirs.unwrap_or_default();
     exclude_dirs.extend(EXCLUDE_DIRS.iter().map(|s| s.to_string()));
+
+    if extensions.is_empty() {
+        extensions = languages().iter().map(|p| p.0.to_string()).collect();
+    }
 
     Ok(Args {
         path: path.unwrap_or_else(|| std::env::current_dir().unwrap()),
         count_mode: mode.unwrap_or(CountMode::Fast),
-        extension,
+        extensions: extensions.iter().map(OsString::from).collect(),
         exclude_dirs,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::args::{ArgsError, CountMode, EXCLUDE_DIRS, parse_args};
+    use std::ffi::OsString;
+
+    use crate::{
+        args::{ArgsError, CountMode, EXCLUDE_DIRS, parse_args},
+        language::languages,
+    };
 
     #[test]
     fn test_parser() {
         let cli_args = ["--extension", "rs", "--mode", "exact"];
         let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string())).unwrap();
 
-        assert_eq!(parsed_args.extension, Some("rs".to_string()));
+        assert_eq!(parsed_args.extensions, vec![OsString::from("rs")]);
         assert_eq!(parsed_args.count_mode, CountMode::Exact);
         assert_eq!(parsed_args.exclude_dirs, EXCLUDE_DIRS);
     }
@@ -141,7 +152,17 @@ mod tests {
 
         assert_eq!(parsed_args.count_mode, CountMode::Fast);
         assert_eq!(parsed_args.exclude_dirs, EXCLUDE_DIRS);
-        assert_eq!(parsed_args.extension, None);
+
+        let mut parsed_extensions = parsed_args.extensions;
+        parsed_extensions.sort();
+
+        let mut expected_extensions = languages()
+            .iter()
+            .map(|p| OsString::from(p.0))
+            .collect::<Vec<OsString>>();
+        expected_extensions.sort();
+
+        assert_eq!(parsed_extensions, expected_extensions);
     }
 
     #[test]
@@ -152,5 +173,24 @@ mod tests {
         let mut expected_exclude = vec!["dir1", "file1.rs"];
         expected_exclude.extend(EXCLUDE_DIRS);
         assert_eq!(parsed_args.exclude_dirs, expected_exclude);
+
+        // test single dir also works
+        let cli_args = ["--exclude", "dir1"];
+        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string())).unwrap();
+
+        let mut expected_exclude = vec!["dir1"];
+        expected_exclude.extend(EXCLUDE_DIRS);
+        assert_eq!(parsed_args.exclude_dirs, expected_exclude);
+    }
+
+    #[test]
+    fn test_multiple_extensions_supported() {
+        let cli_args = ["--extension", "rs,py"];
+        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string())).unwrap();
+        assert_eq!(parsed_args.extensions, ["rs", "py"]);
+
+        let cli_args = ["--extension", "rs"];
+        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string())).unwrap();
+        assert_eq!(parsed_args.extensions, ["rs"]);
     }
 }

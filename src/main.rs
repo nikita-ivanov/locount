@@ -19,7 +19,7 @@ fn main() {
         CountMode::Exact => count_lines_exact,
     };
 
-    let paths = list_files(&args.path, args.extension.as_deref(), &args.exclude_dirs);
+    let paths = list_files(&args.path, &args.extensions, &args.exclude_dirs);
     let num_files = paths.len();
     println!("Files: {num_files}");
 
