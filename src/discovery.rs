@@ -61,6 +61,10 @@ pub fn list_files(
                     continue;
                 }
 
+                if exclude_dirs.contains(&file_name.to_string()) {
+                    continue;
+                }
+
                 let Some(ext) = path.extension() else {
                     continue;
                 };

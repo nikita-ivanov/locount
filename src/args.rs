@@ -143,4 +143,14 @@ mod tests {
         assert_eq!(parsed_args.exclude_dirs, EXCLUDE_DIRS);
         assert_eq!(parsed_args.extension, None);
     }
+
+    #[test]
+    fn test_multiple_excludes_supported() {
+        let cli_args = ["--exclude", "dir1,file1.rs"];
+        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string())).unwrap();
+
+        let mut expected_exclude = vec!["dir1", "file1.rs"];
+        expected_exclude.extend(EXCLUDE_DIRS);
+        assert_eq!(parsed_args.exclude_dirs, expected_exclude);
+    }
 }
