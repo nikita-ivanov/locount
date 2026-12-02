@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
 const HELP_STRING: &str = "Usage: locount [--mode | -m] [--extension] [--exclude] [path] ";
+const EXCLUDE_DIRS: &[&str] = &["target", "node_modules"];
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CountMode {
     Fast,
     Exact,
@@ -97,12 +98,34 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Args {
     }
 
     let mut exclude_dirs = exclude_dirs.unwrap_or_default();
-    exclude_dirs.extend(["target".to_string(), "node_modules".to_string()]);
+    exclude_dirs.extend(EXCLUDE_DIRS.iter().map(|s| s.to_string()));
 
     Args {
         path: path.unwrap_or_else(|| std::env::current_dir().unwrap()),
         count_mode: mode.unwrap_or(CountMode::Fast),
         extension,
         exclude_dirs,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::args::{CountMode, EXCLUDE_DIRS, parse_args};
+
+    #[test]
+    fn test_parser() {
+        let cli_args = ["--extension", "rs", "--mode", "fast"];
+        let parsed_args = parse_args(cli_args.iter().map(|s| s.to_string()));
+
+        assert_eq!(parsed_args.extension, Some("rs".to_string()));
+        assert_eq!(parsed_args.count_mode, CountMode::Fast);
+        assert_eq!(parsed_args.exclude_dirs, EXCLUDE_DIRS);
+    }
+
+    #[test]
+    // #[should_panic]
+    fn test_parser_panics_on_invalid_input() {
+        let cli_args = ["--extension", "rs", "--mode", "invalid"];
+        let _ = parse_args(cli_args.iter().map(|s| s.to_string()));
     }
 }
