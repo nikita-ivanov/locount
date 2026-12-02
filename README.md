@@ -21,11 +21,14 @@ cargo build -r
 locount [--mode | -m] [--extension] [--exclude] [path/to/file]
 ```
 
-`mode` is either `fast` (default) or `exact`. Fast mode may avoids per-character scans but may treat
+`--mode` is either `fast` (default) or `exact`. Fast mode may avoids per-character scans but may treat
 very rare edge cases as comments instead of code, e.g. `/*block comment*/ return 42;` line is treated as
 comment under `fast` mode vs. as code under `exact` mode. Exact mode is roughly 30% slower than fast mode.
 
-`[exclude]` is an optional list of comma separated directories for exclusion (no whitespaces).
+`--extension` is an optional list of comma separated extensions. When provided, only specified extensions will be counted.
+When omitted, default extensions are scanned.
+
+`--exclude` is an optional list of comma separated files and/or directories for exclusion.
 
 ## Benchmarking
 Running `locount` vs `tokei` against Servo codebase:
