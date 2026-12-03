@@ -85,3 +85,66 @@ pub fn list_files(
 
     files
 }
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use crate::discovery::list_files;
+
+    fn random_string() -> String {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+
+        let number = seconds % 33333;
+
+        number.to_string()
+    }
+
+    #[test]
+    fn test_list_files() {
+        let temp_dir = std::env::temp_dir();
+
+        let dir_root = temp_dir.join("locount_test_".to_string() + &random_string());
+        std::fs::create_dir(dir_root.clone()).unwrap();
+
+        let dir_1 = dir_root.join("src");
+        std::fs::create_dir(dir_1.clone()).unwrap();
+
+        let dir_target = dir_root.join("target");
+        std::fs::create_dir(dir_target.clone()).unwrap();
+
+        let file1_path = dir_1.clone().join("main.rs");
+        std::fs::File::create(file1_path.clone()).unwrap();
+
+        let file2_path = dir_1.clone().join("lib.rs");
+        std::fs::File::create(file2_path.clone()).unwrap();
+
+        let _ = dir_root.clone().join(".env");
+        std::fs::File::create(file2_path.clone()).unwrap();
+
+        let file4_path = dir_target.clone().join("should_not_count.rs");
+        std::fs::File::create(file4_path.clone()).unwrap();
+
+        let mut files = list_files(&dir_root, &[OsString::from("rs")], &["target".to_string()]);
+        files.sort();
+
+        // dir_root/
+        //   .env
+        //   target/
+        //      should_not_count.rs
+        //   src/
+        //      main.rs
+        //      lib.rs
+        //
+        let mut expected_files = vec![
+            (file1_path, OsString::from("rs")),
+            (file2_path, OsString::from("rs")),
+        ];
+        expected_files.sort();
+
+        assert_eq!(files, expected_files);
+    }
+}
