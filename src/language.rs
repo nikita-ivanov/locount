@@ -42,5 +42,7 @@ pub fn languages() -> HashMap<&'static str, Language> {
         ("metal", Language::new(&[], None)),
         ("ps1", Language::new(&["#"], Some(("<#", "#>")))),
         ("sh", Language::new(&["#"], None)),
+        ("lua", Language::new(&["--"], Some(("--[[", "]]")))),
+        ("vimscript", Language::new(&["\""], None)),
     ])
 }
